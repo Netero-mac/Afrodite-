@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,18 +57,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.netero.afrodite.data.AppInfo
 import com.netero.afrodite.system.SystemActions
-import com.netero.afrodite.ui.DockResult
 import com.netero.afrodite.ui.LauncherUiState
 import com.netero.afrodite.ui.LauncherViewModel
+import com.netero.afrodite.ui.actions.AppActionsHost
 import com.netero.afrodite.ui.components.AppIcon
 import com.netero.afrodite.ui.components.GoldSearchField
 import com.netero.afrodite.ui.components.consumeTouches
+import com.netero.afrodite.ui.components.quietClickable
 import com.netero.afrodite.ui.components.rememberLastNonNull
 import com.netero.afrodite.ui.theme.Black
 import com.netero.afrodite.ui.theme.LocalGold
 import com.netero.afrodite.ui.theme.TextGray
 import com.netero.afrodite.util.TextUtils
-import com.netero.afrodite.util.toast
 import kotlinx.coroutines.launch
 
 /**
@@ -164,7 +165,10 @@ fun AppDrawer(
                     onValueChange = onQueryChange,
                     placeholder = "buscar",
                     modifier = Modifier.weight(1f),
-                    onGo = { results.firstOrNull()?.let(onLaunch) },
+                    onGo = {
+                        val first = results.firstOrNull()
+                        if (first != null) onLaunch(first) else SystemActions.webSearch(context, query)
+                    },
                 )
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { onQueryChange("") }) {
@@ -199,9 +203,15 @@ fun AppDrawer(
                             },
                         )
                     }
+                    // Sempre que há texto na busca: opção de buscar na web.
+                    if (query.isNotBlank()) {
+                        item(key = "__busca_web__") {
+                            WebSearchRow(query = query, onClick = { SystemActions.webSearch(context, query) })
+                        }
+                    }
                 }
 
-                if (results.isEmpty()) {
+                if (results.isEmpty() && query.isBlank()) {
                     Text(
                         text = "nenhum app encontrado",
                         modifier = Modifier.align(Alignment.Center),
@@ -246,54 +256,13 @@ fun AppDrawer(
             )
         }
 
-        // Menu do toque longo.
-        val shownMenuApp = rememberLastNonNull(menuApp)
-        AnimatedVisibility(
-            visible = menuApp != null,
-            enter = fadeIn(tween(160)),
-            exit = fadeOut(tween(140)),
-        ) {
-            val app = shownMenuApp
-            if (app != null) {
-                AppActionsMenu(
-                    app = app,
-                    isFavorite = state.isFavorite(app),
-                    goldenIcons = golden,
-                    onDismiss = { menuApp = null },
-                    onInfo = {
-                        menuApp = null
-                        SystemActions.openAppInfo(context, app)
-                    },
-                    onUninstall = {
-                        menuApp = null
-                        SystemActions.uninstall(context, app)
-                    },
-                    onToggleFavorite = {
-                        menuApp = null
-                        val wasFavorite = state.isFavorite(app)
-                        if (viewModel.toggleFavorite(app)) {
-                            context.toast(if (wasFavorite) "Removido dos favoritos" else "Adicionado aos favoritos")
-                        } else {
-                            context.toast("Você já tem 6 favoritos")
-                        }
-                    },
-                    onAddToDock = {
-                        menuApp = null
-                        val message = when (viewModel.addToDock(app)) {
-                            DockResult.ADDED -> "Adicionado ao dock"
-                            DockResult.ALREADY_THERE -> "Esse app já está no dock"
-                            DockResult.FULL -> "O dock está cheio (4 apps)"
-                        }
-                        context.toast(message)
-                    },
-                    onHide = {
-                        menuApp = null
-                        viewModel.hideApp(app)
-                        context.toast("${app.label} foi ocultado. Reexiba em Configurações.")
-                    },
-                )
-            }
-        }
+        // Menu do toque longo (ações + renomear).
+        AppActionsHost(
+            app = menuApp,
+            state = state,
+            viewModel = viewModel,
+            onDismiss = { menuApp = null },
+        )
     }
 }
 
@@ -326,6 +295,34 @@ private fun AppRow(
             style = MaterialTheme.typography.bodyLarge,
             fontSize = 17.sp,
             letterSpacing = 0.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Última linha da busca: "buscar ... na web". */
+@Composable
+private fun WebSearchRow(query: String, onClick: () -> Unit) {
+    val gold = LocalGold.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .quietClickable(onClick)
+            .padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Filled.Search,
+            contentDescription = null,
+            tint = gold.secondary,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(22.dp))
+        Text(
+            text = "buscar \u201C${query.trim()}\u201D na web",
+            color = gold.primary,
+            style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

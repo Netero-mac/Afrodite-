@@ -212,16 +212,17 @@ fun GoldConfirmDialog(
             Text(message, color = TextGray, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(24.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                DialogAction("Cancelar", gold.secondary, onDismiss)
+                GoldTextButton("Cancelar", gold.secondary, onDismiss)
                 Spacer(Modifier.width(8.dp))
-                DialogAction(confirmText, gold.primary, onConfirm)
+                GoldTextButton(confirmText, gold.primary, onConfirm)
             }
         }
     }
 }
 
+/** Botão só de texto, em caixa alta (usado nos diálogos). */
 @Composable
-private fun DialogAction(text: String, color: Color, onClick: () -> Unit) {
+fun GoldTextButton(text: String, color: Color, onClick: () -> Unit) {
     Text(
         text = text.uppercase(),
         color = color,

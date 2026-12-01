@@ -1,6 +1,8 @@
 package com.netero.afrodite.ui.settings
 
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -41,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +74,8 @@ import com.netero.afrodite.ui.theme.Black
 import com.netero.afrodite.ui.theme.LocalGold
 import com.netero.afrodite.ui.theme.TextGray
 import com.netero.afrodite.ui.theme.palette
+import com.netero.afrodite.util.toast
+import kotlinx.coroutines.launch
 
 /** Tela de configurações. Tudo é salvo na hora (DataStore). */
 @Composable
@@ -102,6 +107,28 @@ fun SettingsScreen(
     val lockReady = serviceActive || adminActive
 
     fun appLabel(key: String): String = state.appsByKey[key]?.label ?: "nenhum"
+
+    // Backup: o Android abre o seletor de arquivos para salvar/abrir o JSON.
+    val scope = rememberCoroutineScope()
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = runCatching { viewModel.exportSettings(uri) }.isSuccess
+            context.toast(if (ok) "Configurações exportadas" else "Não foi possível salvar o arquivo")
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching { viewModel.importSettings(uri) }
+                .onSuccess { context.toast("Configurações importadas") }
+                .onFailure { context.toast(it.message ?: "Arquivo inválido") }
+        }
+    }
 
     Box(
         Modifier
@@ -156,6 +183,18 @@ fun SettingsScreen(
                 subtitle = if (settings.use24h) "ex.: 21:30" else "ex.: 9:30 PM",
                 checked = settings.use24h,
                 onCheckedChange = viewModel::setUse24h,
+            )
+            SettingSwitch(
+                title = "Próximo alarme",
+                subtitle = "embaixo da data",
+                checked = settings.showNextAlarm,
+                onCheckedChange = viewModel::setShowNextAlarm,
+            )
+            SettingSwitch(
+                title = "Bateria",
+                subtitle = "porcentagem embaixo da data",
+                checked = settings.showBattery,
+                onCheckedChange = viewModel::setShowBattery,
             )
             SettingSwitch(
                 title = "Mostrar dock",
@@ -270,6 +309,25 @@ fun SettingsScreen(
                     onClick = { showLockExplanation = true },
                 )
             }
+
+            // ---------------- Backup ----------------
+            SectionTitle("Backup")
+            SettingRow(
+                title = "Exportar configurações",
+                value = "salvar arquivo",
+                onClick = { exportLauncher.launch("afrodite-backup.json") },
+            )
+            SettingRow(
+                title = "Importar configurações",
+                value = "abrir arquivo",
+                onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+            )
+            Text(
+                text = "Guarda favoritos, dock, apps ocultos, nomes, gestos e aparência.",
+                color = gold.secondary,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
 
             // ---------------- Sistema ----------------
             SectionTitle("Sistema")

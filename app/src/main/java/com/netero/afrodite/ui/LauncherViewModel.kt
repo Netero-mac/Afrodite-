@@ -1,5 +1,6 @@
 package com.netero.afrodite.ui
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -22,6 +23,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.text.Collator
+import java.util.Locale
 
 /** Qual camada está aberta por cima da tela inicial. */
 enum class Overlay { NONE, DRAWER, SETTINGS }
@@ -152,6 +155,21 @@ class LauncherViewModel(
         return DockResult.ADDED
     }
 
+    // ---------------- Nomes personalizados ----------------
+
+    /** Renomeia o app. Nome vazio (ou igual ao original) volta ao nome original. */
+    fun renameApp(app: AppInfo, newLabel: String) {
+        val clean = newLabel.trim()
+        val label = if (clean.isEmpty() || clean == app.originalLabel) null else clean
+        persist { it.setCustomLabel(app.key, label) }
+    }
+
+    // ---------------- Backup ----------------
+
+    suspend fun exportSettings(uri: Uri) = settingsRepository.exportTo(uri)
+
+    suspend fun importSettings(uri: Uri): Int = settingsRepository.importFrom(uri)
+
     // ---------------- Apps ocultos ----------------
 
     fun hideApp(app: AppInfo) {
@@ -165,6 +183,8 @@ class LauncherViewModel(
 
     fun setUse24h(value: Boolean) = persist { it.setUse24h(value) }
     fun setShowDock(value: Boolean) = persist { it.setShowDock(value) }
+    fun setShowNextAlarm(value: Boolean) = persist { it.setShowNextAlarm(value) }
+    fun setShowBattery(value: Boolean) = persist { it.setShowBattery(value) }
     fun setGoldenIcons(value: Boolean) = persist { it.setGoldenIcons(value) }
     fun setGoldTone(tone: GoldTone) = persist { it.setGoldTone(tone) }
     fun setSwipeLeftApp(key: String) = persist { it.setSwipeLeftApp(key) }
@@ -184,7 +204,7 @@ class LauncherViewModel(
     }
 
     private fun buildState(apps: List<AppInfo>?, settings: LauncherSettings): LauncherUiState {
-        val list = apps.orEmpty()
+        val list = applyCustomLabels(apps.orEmpty(), settings.customLabels)
         val byKey = list.associateBy { it.key }
         return LauncherUiState(
             ready = apps != null,
@@ -195,6 +215,15 @@ class LauncherViewModel(
             dock = settings.dock.map { byKey[it] },
             appsByKey = byKey,
         )
+    }
+
+    /** Troca os nomes renomeados pelo usuário e reordena a lista em ordem alfabética. */
+    private fun applyCustomLabels(apps: List<AppInfo>, labels: Map<String, String>): List<AppInfo> {
+        if (labels.isEmpty()) return apps
+        val collator = Collator.getInstance(Locale.getDefault()).apply { strength = Collator.PRIMARY }
+        return apps
+            .map { app -> labels[app.key]?.let { custom -> app.copy(label = custom, originalLabel = app.label) } ?: app }
+            .sortedWith { a, b -> collator.compare(a.label, b.label) }
     }
 
     companion object {

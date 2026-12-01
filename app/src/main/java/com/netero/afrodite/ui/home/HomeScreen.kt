@@ -6,7 +6,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,10 +44,10 @@ import com.netero.afrodite.data.AppInfo
 import com.netero.afrodite.system.SystemActions
 import com.netero.afrodite.ui.LauncherUiState
 import com.netero.afrodite.ui.LauncherViewModel
+import com.netero.afrodite.ui.actions.AppActionsHost
 import com.netero.afrodite.ui.components.AppPicker
 import com.netero.afrodite.ui.components.GoldDivider
 import com.netero.afrodite.ui.components.PickerRequest
-import com.netero.afrodite.ui.components.quietClickable
 import com.netero.afrodite.ui.components.rememberLastNonNull
 import com.netero.afrodite.ui.theme.LocalGold
 import com.netero.afrodite.ui.theme.TextGray
@@ -80,6 +83,7 @@ fun HomeScreen(
     val latestOnLaunch by rememberUpdatedState(onLaunch)
 
     var dockSlotToPick by remember { mutableStateOf<Int?>(null) }
+    var menuApp by remember { mutableStateOf<AppInfo?>(null) }
 
     fun openGestureApp(key: String) {
         val app = latestState.appsByKey[key]
@@ -139,13 +143,23 @@ fun HomeScreen(
                 Spacer(Modifier.weight(1f))
                 Clock(
                     use24h = settings.use24h,
+                    showNextAlarm = settings.showNextAlarm,
+                    showBattery = settings.showBattery,
                     onTimeClick = { SystemActions.openAlarms(context) },
                     onDateClick = { SystemActions.openCalendar(context) },
+                    onBatteryClick = { SystemActions.openBatterySettings(context) },
                 )
                 Spacer(Modifier.height(36.dp))
                 GoldDivider(Modifier.width(120.dp))
                 Spacer(Modifier.height(32.dp))
-                Favorites(favorites = state.favorites, onClick = onLaunch)
+                Favorites(
+                    favorites = state.favorites,
+                    onClick = onLaunch,
+                    onLongClick = { app ->
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuApp = app
+                    },
+                )
                 Spacer(Modifier.weight(1.2f))
                 if (settings.showDock) {
                     Dock(
@@ -183,12 +197,25 @@ fun HomeScreen(
                 )
             }
         }
+
+        // Toque longo num favorito: o mesmo menu da gaveta.
+        AppActionsHost(
+            app = menuApp,
+            state = state,
+            viewModel = viewModel,
+            onDismiss = { menuApp = null },
+        )
     }
 }
 
-/** Lista de favoritos: só o nome, centralizado, em cinza claro. */
+/** Lista de favoritos: só o nome, centralizado, em cinza claro. Toque longo abre o menu do app. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Favorites(favorites: List<AppInfo>, onClick: (AppInfo) -> Unit) {
+private fun Favorites(
+    favorites: List<AppInfo>,
+    onClick: (AppInfo) -> Unit,
+    onLongClick: (AppInfo) -> Unit,
+) {
     val gold = LocalGold.current
     if (favorites.isEmpty()) {
         Text(
@@ -208,7 +235,12 @@ private fun Favorites(favorites: List<AppInfo>, onClick: (AppInfo) -> Unit) {
                 text = app.label,
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .quietClickable { onClick(app) }
+                    .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onLongClick = { onLongClick(app) },
+                        onClick = { onClick(app) },
+                    )
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 color = TextGray,
                 style = MaterialTheme.typography.titleLarge,

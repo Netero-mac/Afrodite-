@@ -21,8 +21,12 @@ data class LauncherSettings(
     /** Sempre [DOCK_SIZE] posições; posição vazia = "". */
     val dock: List<String> = List(DOCK_SIZE) { "" },
     val hidden: Set<String> = emptySet(),
+    /** Nomes personalizados: chave do app → nome escolhido pelo usuário. */
+    val customLabels: Map<String, String> = emptyMap(),
     val use24h: Boolean = true,
     val showDock: Boolean = true,
+    val showNextAlarm: Boolean = true,
+    val showBattery: Boolean = true,
     val goldenIcons: Boolean = true,
     val goldTone: GoldTone = GoldTone.CLASSICO,
     val swipeLeftApp: String = "",

@@ -1,6 +1,7 @@
 package com.netero.afrodite.system
 
 import android.annotation.SuppressLint
+import android.app.SearchManager
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.ContentUris
@@ -93,6 +94,24 @@ object SystemActions {
         val builder = CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
         ContentUris.appendId(builder, System.currentTimeMillis())
         start(context, Intent(Intent.ACTION_VIEW, builder.build()))
+    }
+
+    /** Toque na bateria: tela de uso da bateria do Android. */
+    fun openBatterySettings(context: Context) {
+        if (start(context, Intent(Intent.ACTION_POWER_USAGE_SUMMARY), showError = false)) return
+        start(context, Intent(Settings.ACTION_SETTINGS))
+    }
+
+    /**
+     * Busca o texto na web: usa o app de busca do celular (ex.: Google) e,
+     * se não houver, abre o navegador numa busca do Google.
+     */
+    fun webSearch(context: Context, query: String) {
+        val text = query.trim()
+        if (text.isEmpty()) return
+        val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, text)
+        if (start(context, search, showError = false)) return
+        start(context, Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(text))))
     }
 
     /** O Afrodite é a tela inicial padrão? */
