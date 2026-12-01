@@ -12,6 +12,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Process
+import android.os.UserHandle
+import android.os.UserManager
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.Settings
@@ -28,10 +30,17 @@ object SystemActions {
 
     private const val TAG = "SystemActions"
 
+    /** Perfil Android do app (principal, trabalho ou app duplicado). */
+    private fun userOf(context: Context, app: AppInfo): UserHandle {
+        if (app.isMainProfile) return Process.myUserHandle()
+        return context.getSystemService(UserManager::class.java)?.getUserForSerialNumber(app.userSerial)
+            ?: Process.myUserHandle()
+    }
+
     /** Abre um app. Devolve `false` se não conseguiu (ex.: foi desinstalado agora). */
     fun launchApp(context: Context, app: AppInfo): Boolean = try {
         context.getSystemService(LauncherApps::class.java)
-            .startMainActivity(app.componentName, Process.myUserHandle(), null, null)
+            .startMainActivity(app.componentName, userOf(context, app), null, null)
         true
     } catch (e: Exception) {
         Log.w(TAG, "Não foi possível abrir ${app.key}", e)
@@ -43,7 +52,7 @@ object SystemActions {
     fun openAppInfo(context: Context, app: AppInfo) {
         try {
             context.getSystemService(LauncherApps::class.java)
-                .startAppDetailsActivity(app.componentName, Process.myUserHandle(), null, null)
+                .startAppDetailsActivity(app.componentName, userOf(context, app), null, null)
         } catch (e: Exception) {
             start(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app.packageName, null)))
         }

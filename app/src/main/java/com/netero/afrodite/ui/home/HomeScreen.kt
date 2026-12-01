@@ -145,6 +145,7 @@ fun HomeScreen(
                     use24h = settings.use24h,
                     showNextAlarm = settings.showNextAlarm,
                     showBattery = settings.showBattery,
+                    showScreenTime = settings.showScreenTime,
                     onTimeClick = { SystemActions.openAlarms(context) },
                     onDateClick = { SystemActions.openCalendar(context) },
                     onBatteryClick = { SystemActions.openBatterySettings(context) },

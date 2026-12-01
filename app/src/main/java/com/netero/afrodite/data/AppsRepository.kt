@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
+import android.content.pm.ShortcutInfo
 import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
@@ -13,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
+import android.os.UserManager
 import android.util.Log
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
@@ -41,17 +43,20 @@ import kotlin.math.roundToInt
  * Fonte da lista de apps instalados.
  *
  * - Usa a API [LauncherApps], feita para launchers.
+ * - Inclui os apps de todos os perfis: principal, trabalho e apps duplicados (clonados).
  * - Guarda a última lista em disco: na próxima abertura ela aparece na hora,
  *   enquanto a lista atualizada é carregada em segundo plano.
  * - Escuta instalações, remoções e atualizações e se atualiza sozinha.
  * - Converte os ícones em bitmap fora da thread principal e guarda num cache em memória.
+ * - Busca os atalhos dos apps (ex.: "Nova conversa") para o toque longo.
  */
 class AppsRepository(
     private val context: Context,
     private val scope: CoroutineScope,
 ) {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
-    private val user: UserHandle = Process.myUserHandle()
+    private val userManager = context.getSystemService(UserManager::class.java)
+    private val mainUser: UserHandle = Process.myUserHandle()
     private val cacheFile = File(context.filesDir, CACHE_FILE)
     private val refreshMutex = Mutex()
 
@@ -74,7 +79,7 @@ class AppsRepository(
 
     private var prewarmJob: Job? = null
 
-    /** Avisos do sistema sobre apps instalados, removidos ou atualizados. */
+    /** Avisos do sistema sobre apps instalados, removidos ou atualizados (em qualquer perfil). */
     private val packageCallback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(packageName: String, profile: UserHandle) =
             onPackagesChanged(packageName)
@@ -118,6 +123,10 @@ class AppsRepository(
         prewarmIcons()
     }
 
+    /** Perfil Android (usuário) ao qual o app pertence. */
+    fun userOf(app: AppInfo): UserHandle =
+        if (app.isMainProfile) mainUser else userManager?.getUserForSerialNumber(app.userSerial) ?: mainUser
+
     fun cachedIcons(key: String): AppIcons? = iconCache.get(key)
 
     /** Devolve os ícones do app, carregando em segundo plano se ainda não estiverem no cache. */
@@ -132,22 +141,83 @@ class AppsRepository(
         }
     }
 
+    /**
+     * Atalhos do app (os mesmos que aparecem no toque longo do launcher do Android).
+     * Só funcionam quando o Afrodite é a tela inicial padrão.
+     */
+    suspend fun loadShortcuts(app: AppInfo): List<AppShortcut> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (!launcherApps.hasShortcutHostPermission()) return@runCatching emptyList<AppShortcut>()
+            val query = LauncherApps.ShortcutQuery()
+                .setPackage(app.packageName)
+                .setActivity(app.componentName)
+                .setQueryFlags(
+                    LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
+                        LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC,
+                )
+            val shortcuts: List<ShortcutInfo> = launcherApps.getShortcuts(query, userOf(app)) ?: emptyList()
+            shortcuts
+                .filter { it.isEnabled }
+                .sortedWith(compareBy<ShortcutInfo>({ !it.isDeclaredInManifest }, { it.rank }))
+                .take(MAX_SHORTCUTS)
+                .map { info ->
+                    val label = info.shortLabel?.toString()?.takeIf { it.isNotBlank() }
+                        ?: info.longLabel?.toString().orEmpty()
+                    AppShortcut(info.`package`, info.id, label, app.userSerial)
+                }
+                .filter { it.label.isNotBlank() }
+        }.onFailure { Log.w(TAG, "Sem atalhos para ${app.key}", it) }
+            .getOrDefault(emptyList())
+    }
+
+    /** Abre um atalho. Devolve `false` se o Android recusar (ex.: atalho removido). */
+    fun startShortcut(shortcut: AppShortcut): Boolean = runCatching {
+        val user = if (shortcut.userSerial == serialOf(mainUser)) {
+            mainUser
+        } else {
+            userManager?.getUserForSerialNumber(shortcut.userSerial) ?: mainUser
+        }
+        launcherApps.startShortcut(shortcut.packageName, shortcut.id, null, null, user)
+    }.onFailure { Log.w(TAG, "Falha ao abrir atalho ${shortcut.id}", it) }.isSuccess
+
     // ----------------------------------------------------------------------------------
     // Consulta ao sistema
     // ----------------------------------------------------------------------------------
 
+    private fun serialOf(user: UserHandle): Long = userManager?.getSerialNumberForUser(user) ?: 0L
+
     private fun queryApps(): List<AppInfo> {
         val collator = Collator.getInstance(Locale.getDefault()).apply { strength = Collator.PRIMARY }
         val infos = HashMap<String, LauncherActivityInfo>()
-        val list = launcherApps.getActivityList(null, user).mapNotNull { info ->
-            val component = info.componentName
-            // O próprio Afrodite não aparece na gaveta.
-            if (component.packageName == context.packageName) return@mapNotNull null
-            val label = info.label.toString().trim().ifEmpty { component.packageName }
-            val isSystem = (info.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-            val app = AppInfo(component.packageName, component.className, label, isSystem)
-            infos[app.key] = info
-            app
+        val profiles = runCatching { launcherApps.profiles }.getOrNull().orEmpty().ifEmpty { listOf(mainUser) }
+
+        val list = profiles.flatMap { profile ->
+            val isMain = profile == mainUser
+            val serial = serialOf(profile)
+            val activities = runCatching { launcherApps.getActivityList(null, profile) }.getOrNull().orEmpty()
+            activities.mapNotNull { info ->
+                val component = info.componentName
+                // O próprio Afrodite não aparece na gaveta.
+                if (isMain && component.packageName == context.packageName) return@mapNotNull null
+                val baseLabel = info.label.toString().trim().ifEmpty { component.packageName }
+                // Fora do perfil principal o Android acrescenta "de trabalho", "(2)" etc.
+                val label = if (isMain) {
+                    baseLabel
+                } else {
+                    context.packageManager.getUserBadgedLabel(baseLabel, profile).toString()
+                }
+                val isSystem = (info.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                val app = AppInfo(
+                    packageName = component.packageName,
+                    activityName = component.className,
+                    label = label,
+                    isSystem = isSystem,
+                    userSerial = serial,
+                    isMainProfile = isMain,
+                )
+                infos[app.key] = info
+                app
+            }
         }
         activityInfos = infos
         return list
@@ -170,8 +240,14 @@ class AppsRepository(
 
     private fun renderIcons(app: AppInfo): AppIcons {
         val densityDpi = context.resources.displayMetrics.densityDpi
-        val drawable: Drawable = activityInfos[app.key]?.getIcon(densityDpi)
-            ?: context.packageManager.getActivityIcon(app.componentName)
+        val info = activityInfos[app.key]
+        val drawable: Drawable = when {
+            // Perfil de trabalho / app duplicado: ícone com o selo do Android.
+            info != null && !app.isMainProfile -> info.getBadgedIcon(densityDpi)
+            info != null -> info.getIcon(densityDpi)
+            app.isMainProfile -> context.packageManager.getActivityIcon(app.componentName)
+            else -> throw IllegalStateException("Perfil ainda não carregado")
+        }
 
         val original = drawable.toBitmap(iconSizePx, iconSizePx).asImageBitmap()
 
@@ -219,6 +295,8 @@ class AppsRepository(
                     activityName = item.getString("a"),
                     label = item.getString("l"),
                     isSystem = item.optBoolean("s"),
+                    userSerial = item.optLong("u", 0L),
+                    isMainProfile = item.optBoolean("m", true),
                 )
             }
         }.getOrNull()
@@ -233,7 +311,9 @@ class AppsRepository(
                         .put("p", app.packageName)
                         .put("a", app.activityName)
                         .put("l", app.label)
-                        .put("s", app.isSystem),
+                        .put("s", app.isSystem)
+                        .put("u", app.userSerial)
+                        .put("m", app.isMainProfile),
                 )
             }
             // Grava num arquivo temporário e renomeia: nunca deixa um cache pela metade.
@@ -247,6 +327,7 @@ class AppsRepository(
         const val TAG = "AppsRepository"
         const val CACHE_FILE = "apps_cache.json"
         const val ICON_SIZE_DP = 44
+        const val MAX_SHORTCUTS = 4
 
         /** Até 1/8 da memória do app, no máximo 48 MB. */
         fun cacheSizeBytes(): Int =

@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,6 +97,9 @@ fun AppDrawer(
     val results = remember(state.drawerApps, query) {
         TextUtils.filter(state.drawerApps, query) { it.searchKey }
     }
+    // "Mais usados" no topo, só quando não há busca. Ocupa: título + apps + espaço.
+    val mostUsed = if (query.isBlank()) state.mostUsed else emptyList()
+    val headerCount = if (mostUsed.isEmpty()) 0 else mostUsed.size + 2
     val letterIndex = remember(results) { firstIndexByLetter(results.map { it.sectionLetter }) }
     var activeLetter by remember { mutableStateOf<Char?>(null) }
     var menuApp by remember { mutableStateOf<AppInfo?>(null) }
@@ -192,6 +196,21 @@ fun AppDrawer(
                         .nestedScroll(pullToClose),
                     contentPadding = PaddingValues(start = 28.dp, end = 48.dp, top = 12.dp, bottom = 32.dp),
                 ) {
+                    if (mostUsed.isNotEmpty()) {
+                        item(key = "__mais_usados_titulo__") { SectionLabel("mais usados") }
+                        items(mostUsed, key = { "top:" + it.key }) { app ->
+                            AppRow(
+                                app = app,
+                                golden = golden,
+                                onClick = { onLaunch(app) },
+                                onLongClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    menuApp = app
+                                },
+                            )
+                        }
+                        item(key = "__todos_titulo__") { SectionLabel("todos os apps", topPadding = 20.dp) }
+                    }
                     items(results, key = { it.key }) { app ->
                         AppRow(
                             app = app,
@@ -227,7 +246,7 @@ fun AppDrawer(
                         onLetterSelected = { letter ->
                             activeLetter = letter
                             indexForLetter(letter, letterIndex)?.let { target ->
-                                scope.launch { listState.scrollToItem(target) }
+                                scope.launch { listState.scrollToItem(target + headerCount) }
                             }
                         },
                         onRelease = { activeLetter = null },
@@ -327,4 +346,17 @@ private fun WebSearchRow(query: String, onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** Título pequeno e espaçado de uma seção da gaveta. */
+@Composable
+private fun SectionLabel(text: String, topPadding: Dp = 0.dp) {
+    val gold = LocalGold.current
+    Text(
+        text = text.uppercase(),
+        modifier = Modifier.padding(top = topPadding, bottom = 6.dp),
+        color = gold.secondary,
+        style = MaterialTheme.typography.labelSmall,
+        letterSpacing = 3.sp,
+    )
 }

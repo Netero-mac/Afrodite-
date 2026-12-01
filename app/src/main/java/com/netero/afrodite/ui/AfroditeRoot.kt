@@ -50,7 +50,9 @@ fun AfroditeRoot(viewModel: LauncherViewModel) {
             ) {
                 // Enquanto nada carregou (alguns milissegundos), fica tudo preto.
                 if (state.ready) {
-                    val launch: (AppInfo) -> Unit = { app -> SystemActions.launchApp(context, app) }
+                    val launch: (AppInfo) -> Unit = { app ->
+                        if (SystemActions.launchApp(context, app)) viewModel.recordLaunch(app)
+                    }
 
                     // Entrada suave da tela inicial quando o launcher inicia.
                     val homeVisible = remember { MutableTransitionState(false).apply { targetState = true } }

@@ -7,8 +7,8 @@ import com.netero.afrodite.util.TextUtils
 /**
  * Um app que aparece na gaveta (uma atividade com ícone de launcher).
  *
- * O [key] ("pacote/atividade") é o identificador que salvamos nas configurações:
- * favoritos, dock, apps ocultos, nomes personalizados e apps dos gestos.
+ * O [key] é o identificador que salvamos nas configurações: favoritos, dock,
+ * apps ocultos, nomes personalizados, gestos e "mais usados".
  *
  * @property label nome mostrado (pode ser um nome personalizado pelo usuário).
  * @property originalLabel nome original do app; continua valendo na busca.
@@ -19,8 +19,14 @@ data class AppInfo(
     val label: String,
     val isSystem: Boolean,
     val originalLabel: String = label,
+    /** Número de série do perfil Android (0 no perfil principal). */
+    val userSerial: Long = 0L,
+    /** `false` para apps do perfil de trabalho ou apps duplicados (clonados). */
+    val isMainProfile: Boolean = true,
 ) {
-    val key: String = keyOf(packageName, activityName)
+    /** "pacote/atividade" no perfil principal; "pacote/atividade@serial" nos outros perfis. */
+    val key: String =
+        if (isMainProfile) keyOf(packageName, activityName) else keyOf(packageName, activityName) + "@" + userSerial
 
     /** O usuário deu outro nome para este app? */
     val isRenamed: Boolean
@@ -54,4 +60,12 @@ data class AppInfo(
 data class AppIcons(
     val original: ImageBitmap,
     val monochrome: ImageBitmap?,
+)
+
+/** Atalho de um app (ex.: "Nova conversa"), mostrado no toque longo. */
+data class AppShortcut(
+    val packageName: String,
+    val id: String,
+    val label: String,
+    val userSerial: Long,
 )

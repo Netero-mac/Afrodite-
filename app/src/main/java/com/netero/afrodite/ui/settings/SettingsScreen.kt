@@ -60,6 +60,7 @@ import com.netero.afrodite.data.GoldTone
 import com.netero.afrodite.data.LauncherSettings
 import com.netero.afrodite.system.AccessibilityBridge
 import com.netero.afrodite.system.DeviceLock
+import com.netero.afrodite.system.ScreenTime
 import com.netero.afrodite.system.SystemActions
 import com.netero.afrodite.ui.LauncherUiState
 import com.netero.afrodite.ui.LauncherViewModel
@@ -92,12 +93,15 @@ fun SettingsScreen(
     var showLockExplanation by remember { mutableStateOf(false) }
     var serviceActive by remember { mutableStateOf(AccessibilityBridge.isRunning) }
     var adminActive by remember { mutableStateOf(DeviceLock.isActive(context)) }
+    var usageGranted by remember { mutableStateOf(ScreenTime.hasPermission(context)) }
+    var showUsageExplanation by remember { mutableStateOf(false) }
     var isDefault by remember { mutableStateOf(SystemActions.isDefaultLauncher(context)) }
 
     // Ao voltar das telas do Android (acessibilidade, administrador, app de início), atualiza o status.
     OnResume {
         serviceActive = AccessibilityBridge.isRunning
         adminActive = DeviceLock.isActive(context)
+        usageGranted = ScreenTime.hasPermission(context)
         isDefault = SystemActions.isDefaultLauncher(context)
     }
 
@@ -197,6 +201,30 @@ fun SettingsScreen(
                 onCheckedChange = viewModel::setShowBattery,
             )
             SettingSwitch(
+                title = "Tempo de tela hoje",
+                subtitle = when {
+                    !settings.showScreenTime -> "embaixo da data"
+                    usageGranted -> "ativo"
+                    else -> "falta liberar o \"Acesso ao uso\""
+                },
+                checked = settings.showScreenTime,
+                onCheckedChange = { enable ->
+                    when {
+                        !enable -> viewModel.setShowScreenTime(false)
+                        usageGranted -> viewModel.setShowScreenTime(true)
+                        else -> showUsageExplanation = true
+                    }
+                },
+            )
+            if (settings.showScreenTime && !usageGranted) {
+                SettingRow(
+                    title = "Liberar acesso ao uso",
+                    value = "abrir",
+                    indent = true,
+                    onClick = { showUsageExplanation = true },
+                )
+            }
+            SettingSwitch(
                 title = "Mostrar dock",
                 subtitle = "4 ícones na parte de baixo",
                 checked = settings.showDock,
@@ -232,6 +260,13 @@ fun SettingsScreen(
                         maxSelection = Int.MAX_VALUE,
                     ) { keys -> viewModel.setHidden(keys.toSet()) }
                 },
+            )
+
+            SettingSwitch(
+                title = "Mais usados no topo",
+                subtitle = "os 4 apps que você mais abre pelo Afrodite",
+                checked = settings.showMostUsed,
+                onCheckedChange = viewModel::setShowMostUsed,
             )
 
             // ---------------- Aparência ----------------
@@ -356,6 +391,24 @@ fun SettingsScreen(
                     onDismiss = { picker = null },
                 )
             }
+        }
+
+        // Explicação antes de abrir a tela "Acesso ao uso"
+        if (showUsageExplanation) {
+            GoldConfirmDialog(
+                title = "Tempo de tela",
+                message = "Para mostrar quanto tempo você usou o celular hoje, o Afrodite precisa da " +
+                    "permissão \"Acesso ao uso\". Ela só informa quanto tempo cada app ficou aberto; " +
+                    "o Afrodite soma esses tempos e não envia nada para lugar nenhum.\n\n" +
+                    "Na próxima tela, toque em \"Afrodite\" e ative.",
+                confirmText = "Abrir",
+                onConfirm = {
+                    showUsageExplanation = false
+                    viewModel.setShowScreenTime(true)
+                    ScreenTime.openPermissionSettings(context)
+                },
+                onDismiss = { showUsageExplanation = false },
+            )
         }
 
         // Explicação antes de mandar o usuário para a tela do Android que dá a permissão

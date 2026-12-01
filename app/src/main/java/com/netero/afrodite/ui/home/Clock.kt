@@ -17,7 +17,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +34,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.netero.afrodite.system.ScreenTime
+import com.netero.afrodite.ui.components.OnResume
 import com.netero.afrodite.ui.components.quietClickable
 import com.netero.afrodite.ui.theme.LocalGold
 import com.netero.afrodite.ui.theme.Montserrat
@@ -51,6 +56,7 @@ fun Clock(
     use24h: Boolean,
     showNextAlarm: Boolean,
     showBattery: Boolean,
+    showScreenTime: Boolean,
     onTimeClick: () -> Unit,
     onDateClick: () -> Unit,
     onBatteryClick: () -> Unit,
@@ -114,7 +120,28 @@ fun Clock(
                 onBatteryClick = onBatteryClick,
             )
         }
+        if (showScreenTime) ScreenTimeLine(now = now)
     }
+}
+
+/** "tempo de tela 2 h 14 min": atualiza a cada minuto e sempre que a tela inicial volta. */
+@Composable
+private fun ScreenTimeLine(now: LocalDateTime) {
+    val context = LocalContext.current
+    val gold = LocalGold.current
+    var resumeTick by remember { mutableIntStateOf(0) }
+    OnResume { resumeTick++ }
+    val millis by produceState<Long?>(initialValue = null, now, resumeTick) {
+        value = ScreenTime.todayMillis(context)
+    }
+    val today = millis ?: return
+    Text(
+        text = "tempo de tela " + ScreenTime.format(today),
+        modifier = Modifier.padding(top = 2.dp),
+        style = MaterialTheme.typography.labelSmall,
+        letterSpacing = 2.sp,
+        color = gold.secondary,
+    )
 }
 
 /** Linha discreta embaixo da data: próximo alarme e bateria. */

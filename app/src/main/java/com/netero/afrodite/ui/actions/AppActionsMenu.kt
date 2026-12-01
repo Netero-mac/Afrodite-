@@ -19,7 +19,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,17 +30,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.netero.afrodite.data.AppInfo
+import com.netero.afrodite.data.AppShortcut
 import com.netero.afrodite.system.SystemActions
 import com.netero.afrodite.ui.DockResult
 import com.netero.afrodite.ui.LauncherUiState
@@ -78,8 +84,17 @@ fun AppActionsHost(
     ) {
         val current = shownApp
         if (current != null) {
+            // Atalhos do app ("Nova conversa", "Câmera frontal"…), carregados em segundo plano.
+            val shortcuts by produceState(initialValue = emptyList<AppShortcut>(), current.key) {
+                value = viewModel.loadShortcuts(current)
+            }
             AppActionsMenu(
                 app = current,
+                shortcuts = shortcuts,
+                onShortcut = { shortcut ->
+                    onDismiss()
+                    if (!viewModel.startShortcut(shortcut)) context.toast("Não foi possível abrir o atalho")
+                },
                 isFavorite = state.isFavorite(current),
                 goldenIcons = state.settings.goldenIcons,
                 onDismiss = onDismiss,
@@ -151,6 +166,8 @@ fun AppActionsHost(
 @Composable
 fun AppActionsMenu(
     app: AppInfo,
+    shortcuts: List<AppShortcut>,
+    onShortcut: (AppShortcut) -> Unit,
     isFavorite: Boolean,
     goldenIcons: Boolean,
     onDismiss: () -> Unit,
@@ -169,16 +186,18 @@ fun AppActionsMenu(
         Modifier
             .fillMaxSize()
             .background(Black.copy(alpha = 0.86f))
-            .quietClickable(onDismiss),
+            .quietClickable(onDismiss)
+            .systemBarsPadding(),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             Modifier
-                .padding(horizontal = 40.dp)
+                .padding(horizontal = 40.dp, vertical = 16.dp)
                 .fillMaxWidth()
                 .border(0.5.dp, gold.secondary, shape)
                 .background(Black, shape)
                 .consumeTouches()
+                .verticalScroll(rememberScrollState())
                 .padding(vertical = 20.dp),
         ) {
             Row(
@@ -199,25 +218,37 @@ fun AppActionsMenu(
             GoldDivider(Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
 
+            if (shortcuts.isNotEmpty()) {
+                shortcuts.forEach { shortcut ->
+                    MenuItem(shortcut.label, onClick = { onShortcut(shortcut) }, color = gold.primary)
+                }
+                Spacer(Modifier.height(8.dp))
+                GoldDivider(Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+            }
+
             MenuItem("Informações do app", onInfo)
             MenuItem("Renomear", onRename)
             MenuItem(if (isFavorite) "Remover dos favoritos" else "Adicionar aos favoritos", onToggleFavorite)
             MenuItem("Adicionar ao dock", onAddToDock)
             MenuItem("Ocultar da gaveta", onHide)
-            if (!app.isSystem) MenuItem("Desinstalar", onUninstall)
+            // Apps do sistema e de outros perfis (trabalho, duplicados) não são desinstalados daqui.
+            if (!app.isSystem && app.isMainProfile) MenuItem("Desinstalar", onUninstall)
         }
     }
 }
 
 @Composable
-private fun MenuItem(text: String, onClick: () -> Unit) {
+private fun MenuItem(text: String, onClick: () -> Unit, color: Color = TextGray) {
     Text(
         text = text,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(horizontal = 24.dp, vertical = 14.dp),
-        color = TextGray,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodyLarge,
         letterSpacing = 0.5.sp,
     )

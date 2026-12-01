@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Abre a barra de notificações com o gesto de deslizar para baixo -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <!-- Permite abrir a tela do sistema que desinstala um app -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Tempo de tela (opcional): o usuário libera em "Acesso ao uso" -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- Android 11+: deixa o launcher enxergar todos os apps que têm ícone -->
     <queries>

@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.Locale
 
 /** Arquivo único do DataStore com as preferências do launcher. */
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "afrodite_settings")
@@ -49,6 +50,11 @@ class SettingsRepository(private val context: Context) {
         showDock = this[SHOW_DOCK] ?: true,
         showNextAlarm = this[SHOW_NEXT_ALARM] ?: true,
         showBattery = this[SHOW_BATTERY] ?: true,
+        showScreenTime = this[SHOW_SCREEN_TIME] ?: false,
+        showMostUsed = this[SHOW_MOST_USED] ?: true,
+        launchScores = decodeMap(this[LAUNCH_SCORES]).mapNotNull { (key, value) ->
+            value.toFloatOrNull()?.let { key to it }
+        }.toMap(),
         goldenIcons = this[GOLDEN_ICONS] ?: true,
         goldTone = GoldTone.fromName(this[GOLD_TONE]),
         swipeLeftApp = this[SWIPE_LEFT].orEmpty(),
@@ -82,6 +88,28 @@ class SettingsRepository(private val context: Context) {
     suspend fun setShowNextAlarm(value: Boolean) = edit { it[SHOW_NEXT_ALARM] = value }
 
     suspend fun setShowBattery(value: Boolean) = edit { it[SHOW_BATTERY] = value }
+
+    suspend fun setShowScreenTime(value: Boolean) = edit { it[SHOW_SCREEN_TIME] = value }
+
+    suspend fun setShowMostUsed(value: Boolean) = edit { it[SHOW_MOST_USED] = value }
+
+    /**
+     * Soma 1 ponto ao app aberto e diminui um pouco os pontos de todos os outros,
+     * para que os apps usados recentemente subam mais rápido. Guarda só os 40 maiores.
+     */
+    suspend fun recordLaunch(key: String) = edit { prefs ->
+        val scores = HashMap<String, Float>()
+        decodeMap(prefs[LAUNCH_SCORES]).forEach { (appKey, value) ->
+            value.toFloatOrNull()?.let { scores[appKey] = it * SCORE_DECAY }
+        }
+        scores[key] = (scores[key] ?: 0f) + 1f
+        val top = scores.entries
+            .filter { it.value >= MIN_SCORE }
+            .sortedByDescending { it.value }
+            .take(MAX_SCORES)
+            .associate { it.key to String.format(Locale.US, "%.3f", it.value) }
+        prefs[LAUNCH_SCORES] = encodeMap(top)
+    }
 
     suspend fun setGoldenIcons(value: Boolean) = edit { it[GOLDEN_ICONS] = value }
 
@@ -169,6 +197,9 @@ class SettingsRepository(private val context: Context) {
         const val SEPARATOR = "\n"
         const val BACKUP_APP = "Afrodite"
         const val BACKUP_FORMAT = 1
+        const val SCORE_DECAY = 0.97f
+        const val MIN_SCORE = 0.05f
+        const val MAX_SCORES = 40
 
         val FAVORITES = stringPreferencesKey("favorites")
         val DOCK = stringPreferencesKey("dock")
@@ -178,6 +209,9 @@ class SettingsRepository(private val context: Context) {
         val SHOW_DOCK = booleanPreferencesKey("show_dock")
         val SHOW_NEXT_ALARM = booleanPreferencesKey("show_next_alarm")
         val SHOW_BATTERY = booleanPreferencesKey("show_battery")
+        val SHOW_SCREEN_TIME = booleanPreferencesKey("show_screen_time")
+        val SHOW_MOST_USED = booleanPreferencesKey("show_most_used")
+        val LAUNCH_SCORES = stringPreferencesKey("launch_scores")
         val GOLDEN_ICONS = booleanPreferencesKey("golden_icons")
         val GOLD_TONE = stringPreferencesKey("gold_tone")
         val SWIPE_LEFT = stringPreferencesKey("swipe_left_app")
@@ -187,7 +221,7 @@ class SettingsRepository(private val context: Context) {
 
         /** O que entra no backup, separado por tipo. */
         val STRING_KEYS = listOf(FAVORITES, DOCK, CUSTOM_LABELS, GOLD_TONE, SWIPE_LEFT, SWIPE_RIGHT)
-        val BOOLEAN_KEYS = listOf(USE_24H, SHOW_DOCK, SHOW_NEXT_ALARM, SHOW_BATTERY, GOLDEN_ICONS)
+        val BOOLEAN_KEYS = listOf(USE_24H, SHOW_DOCK, SHOW_NEXT_ALARM, SHOW_BATTERY, SHOW_MOST_USED, GOLDEN_ICONS)
         val SET_KEYS = listOf(HIDDEN)
 
         fun String?.toKeyList(): List<String> =

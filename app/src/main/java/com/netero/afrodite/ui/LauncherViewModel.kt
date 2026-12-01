@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.netero.afrodite.AfroditeApp
 import com.netero.afrodite.data.AppIcons
 import com.netero.afrodite.data.AppInfo
+import com.netero.afrodite.data.AppShortcut
 import com.netero.afrodite.data.AppsRepository
 import com.netero.afrodite.data.GoldTone
 import com.netero.afrodite.data.LauncherSettings
@@ -42,6 +43,8 @@ data class LauncherUiState(
     /** Apps da gaveta (sem os ocultos). */
     val drawerApps: List<AppInfo> = emptyList(),
     val favorites: List<AppInfo> = emptyList(),
+    /** Até 4 apps mais abertos pelo Afrodite (para o topo da gaveta). */
+    val mostUsed: List<AppInfo> = emptyList(),
     /** Sempre 4 posições; `null` = posição vazia. */
     val dock: List<AppInfo?> = List(LauncherSettings.DOCK_SIZE) { null },
     val appsByKey: Map<String, AppInfo> = emptyMap(),
@@ -155,6 +158,15 @@ class LauncherViewModel(
         return DockResult.ADDED
     }
 
+    // ---------------- Uso e atalhos ----------------
+
+    /** Chamado sempre que um app é aberto pelo Afrodite (alimenta os "mais usados"). */
+    fun recordLaunch(app: AppInfo) = persist { it.recordLaunch(app.key) }
+
+    suspend fun loadShortcuts(app: AppInfo): List<AppShortcut> = appsRepository.loadShortcuts(app)
+
+    fun startShortcut(shortcut: AppShortcut): Boolean = appsRepository.startShortcut(shortcut)
+
     // ---------------- Nomes personalizados ----------------
 
     /** Renomeia o app. Nome vazio (ou igual ao original) volta ao nome original. */
@@ -185,6 +197,8 @@ class LauncherViewModel(
     fun setShowDock(value: Boolean) = persist { it.setShowDock(value) }
     fun setShowNextAlarm(value: Boolean) = persist { it.setShowNextAlarm(value) }
     fun setShowBattery(value: Boolean) = persist { it.setShowBattery(value) }
+    fun setShowScreenTime(value: Boolean) = persist { it.setShowScreenTime(value) }
+    fun setShowMostUsed(value: Boolean) = persist { it.setShowMostUsed(value) }
     fun setGoldenIcons(value: Boolean) = persist { it.setGoldenIcons(value) }
     fun setGoldTone(tone: GoldTone) = persist { it.setGoldTone(tone) }
     fun setSwipeLeftApp(key: String) = persist { it.setSwipeLeftApp(key) }
@@ -212,6 +226,15 @@ class LauncherViewModel(
             allApps = list,
             drawerApps = if (settings.hidden.isEmpty()) list else list.filter { it.key !in settings.hidden },
             favorites = settings.favorites.mapNotNull { byKey[it] },
+            mostUsed = if (!settings.showMostUsed) {
+                emptyList()
+            } else {
+                settings.launchScores.entries
+                    .sortedByDescending { it.value }
+                    .mapNotNull { byKey[it.key] }
+                    .filter { it.key !in settings.hidden }
+                    .take(LauncherSettings.MOST_USED_COUNT)
+            },
             dock = settings.dock.map { byKey[it] },
             appsByKey = byKey,
         )
