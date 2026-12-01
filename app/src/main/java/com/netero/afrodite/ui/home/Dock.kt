@@ -19,6 +19,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.netero.afrodite.data.AppInfo
 import com.netero.afrodite.ui.components.AppIcon
+import com.netero.afrodite.ui.components.LocalNotificationDots
+import com.netero.afrodite.ui.components.NotificationDot
 import com.netero.afrodite.ui.theme.LocalGold
 
 /**
@@ -35,6 +37,7 @@ fun Dock(
     modifier: Modifier = Modifier,
 ) {
     val gold = LocalGold.current
+    val dots = LocalNotificationDots.current
     Row(
         modifier
             .fillMaxWidth()
@@ -57,6 +60,9 @@ fun Dock(
             ) {
                 if (app != null) {
                     AppIcon(app = app, golden = goldenIcons, size = 40.dp)
+                    if (app.packageName in dots) {
+                        NotificationDot(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp))
+                    }
                 } else {
                     Box(
                         Modifier

@@ -33,6 +33,10 @@ data class LauncherSettings(
     val showMostUsed: Boolean = true,
     /** Pontuação de uso de cada app (aberturas pelo Afrodite, com peso maior para as recentes). */
     val launchScores: Map<String, Float> = emptyMap(),
+    /** Número do widget da tela inicial no Android; -1 = sem widget. */
+    val widgetId: Int = -1,
+    /** Bolinha nos apps com notificação (só funciona na versão "completo"). */
+    val notificationDots: Boolean = true,
     val goldenIcons: Boolean = true,
     val goldTone: GoldTone = GoldTone.CLASSICO,
     val swipeLeftApp: String = "",

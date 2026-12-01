@@ -14,6 +14,7 @@ import com.netero.afrodite.data.AppsRepository
 import com.netero.afrodite.data.GoldTone
 import com.netero.afrodite.data.LauncherSettings
 import com.netero.afrodite.data.SettingsRepository
+import com.netero.afrodite.system.WidgetHostController
 import com.netero.afrodite.ui.components.IconLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,6 +60,8 @@ data class LauncherUiState(
 class LauncherViewModel(
     private val appsRepository: AppsRepository,
     private val settingsRepository: SettingsRepository,
+    /** Widgets do Android (vive na Application, igual aos repositórios). */
+    val widgetHost: WidgetHostController,
 ) : ViewModel() {
 
     val uiState: StateFlow<LauncherUiState> =
@@ -182,6 +185,15 @@ class LauncherViewModel(
 
     suspend fun importSettings(uri: Uri): Int = settingsRepository.importFrom(uri)
 
+    // ---------------- Widget ----------------
+
+    /** Troca o widget da tela inicial (-1 remove) e libera o anterior no Android. */
+    fun setWidget(newId: Int) {
+        val oldId = current().settings.widgetId
+        if (oldId >= 0 && oldId != newId) widgetHost.delete(oldId)
+        persist { it.setWidgetId(newId) }
+    }
+
     // ---------------- Apps ocultos ----------------
 
     fun hideApp(app: AppInfo) {
@@ -199,6 +211,7 @@ class LauncherViewModel(
     fun setShowBattery(value: Boolean) = persist { it.setShowBattery(value) }
     fun setShowScreenTime(value: Boolean) = persist { it.setShowScreenTime(value) }
     fun setShowMostUsed(value: Boolean) = persist { it.setShowMostUsed(value) }
+    fun setNotificationDots(value: Boolean) = persist { it.setNotificationDots(value) }
     fun setGoldenIcons(value: Boolean) = persist { it.setGoldenIcons(value) }
     fun setGoldTone(tone: GoldTone) = persist { it.setGoldTone(tone) }
     fun setSwipeLeftApp(key: String) = persist { it.setSwipeLeftApp(key) }
@@ -253,7 +266,7 @@ class LauncherViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as AfroditeApp
-                LauncherViewModel(app.appsRepository, app.settingsRepository)
+                LauncherViewModel(app.appsRepository, app.settingsRepository, app.widgetHost)
             }
         }
     }

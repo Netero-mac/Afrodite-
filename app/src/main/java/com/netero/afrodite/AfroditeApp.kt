@@ -3,6 +3,7 @@ package com.netero.afrodite
 import android.app.Application
 import com.netero.afrodite.data.AppsRepository
 import com.netero.afrodite.data.SettingsRepository
+import com.netero.afrodite.system.WidgetHostController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,9 +26,13 @@ class AfroditeApp : Application() {
     lateinit var settingsRepository: SettingsRepository
         private set
 
+    lateinit var widgetHost: WidgetHostController
+        private set
+
     override fun onCreate() {
         super.onCreate()
         settingsRepository = SettingsRepository(this)
+        widgetHost = WidgetHostController(this)
         appsRepository = AppsRepository(this, appScope).also { it.start() }
     }
 }

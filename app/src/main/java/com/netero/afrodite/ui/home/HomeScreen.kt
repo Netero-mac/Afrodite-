@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -47,6 +48,8 @@ import com.netero.afrodite.ui.LauncherViewModel
 import com.netero.afrodite.ui.actions.AppActionsHost
 import com.netero.afrodite.ui.components.AppPicker
 import com.netero.afrodite.ui.components.GoldDivider
+import com.netero.afrodite.ui.components.LocalNotificationDots
+import com.netero.afrodite.ui.components.NotificationDot
 import com.netero.afrodite.ui.components.PickerRequest
 import com.netero.afrodite.ui.components.rememberLastNonNull
 import com.netero.afrodite.ui.theme.LocalGold
@@ -150,6 +153,10 @@ fun HomeScreen(
                     onDateClick = { SystemActions.openCalendar(context) },
                     onBatteryClick = { SystemActions.openBatterySettings(context) },
                 )
+                if (settings.widgetId >= 0) {
+                    Spacer(Modifier.height(28.dp))
+                    HomeWidget(widgetId = settings.widgetId, host = viewModel.widgetHost)
+                }
                 Spacer(Modifier.height(36.dp))
                 GoldDivider(Modifier.width(120.dp))
                 Spacer(Modifier.height(32.dp))
@@ -227,13 +234,13 @@ private fun Favorites(
         )
         return
     }
+    val dots = LocalNotificationDots.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         favorites.forEach { app ->
-            Text(
-                text = app.label,
+            Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
                     .combinedClickable(
@@ -243,12 +250,22 @@ private fun Favorites(
                         onClick = { onClick(app) },
                     )
                     .padding(horizontal = 20.dp, vertical = 8.dp),
-                color = TextGray,
-                style = MaterialTheme.typography.titleLarge,
-                letterSpacing = 1.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = app.label,
+                    modifier = Modifier.weight(1f, fill = false),
+                    color = TextGray,
+                    style = MaterialTheme.typography.titleLarge,
+                    letterSpacing = 1.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (app.packageName in dots) {
+                    Spacer(Modifier.width(10.dp))
+                    NotificationDot()
+                }
+            }
         }
     }
 }

@@ -20,9 +20,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.netero.afrodite.BuildConfig
 import com.netero.afrodite.data.AppInfo
+import com.netero.afrodite.system.NotificationBridge
 import com.netero.afrodite.system.SystemActions
 import com.netero.afrodite.ui.components.LocalIconLoader
+import com.netero.afrodite.ui.components.LocalNotificationDots
 import com.netero.afrodite.ui.drawer.AppDrawer
 import com.netero.afrodite.ui.home.HomeScreen
 import com.netero.afrodite.ui.onboarding.OnboardingScreen
@@ -39,10 +42,19 @@ fun AfroditeRoot(viewModel: LauncherViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val overlay by viewModel.overlay.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
+    val notificationPackages by NotificationBridge.packages.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val dots = if (BuildConfig.HAS_NOTIFICATION_DOTS && state.settings.notificationDots) {
+        notificationPackages
+    } else {
+        emptySet()
+    }
 
     AfroditeTheme(tone = state.settings.goldTone) {
-        CompositionLocalProvider(LocalIconLoader provides viewModel.iconLoader) {
+        CompositionLocalProvider(
+            LocalIconLoader provides viewModel.iconLoader,
+            LocalNotificationDots provides dots,
+        ) {
             Box(
                 Modifier
                     .fillMaxSize()

@@ -1,5 +1,8 @@
 package com.netero.afrodite.ui.settings
 
+import android.app.Activity
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ActivityNotFoundException
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -60,6 +63,7 @@ import com.netero.afrodite.data.GoldTone
 import com.netero.afrodite.data.LauncherSettings
 import com.netero.afrodite.system.AccessibilityBridge
 import com.netero.afrodite.system.DeviceLock
+import com.netero.afrodite.system.NotificationBridge
 import com.netero.afrodite.system.ScreenTime
 import com.netero.afrodite.system.SystemActions
 import com.netero.afrodite.ui.LauncherUiState
@@ -95,6 +99,9 @@ fun SettingsScreen(
     var adminActive by remember { mutableStateOf(DeviceLock.isActive(context)) }
     var usageGranted by remember { mutableStateOf(ScreenTime.hasPermission(context)) }
     var showUsageExplanation by remember { mutableStateOf(false) }
+    var notificationsGranted by remember { mutableStateOf(NotificationBridge.hasPermission(context)) }
+    var showNotificationExplanation by remember { mutableStateOf(false) }
+    var showWidgetPicker by remember { mutableStateOf(false) }
     var isDefault by remember { mutableStateOf(SystemActions.isDefaultLauncher(context)) }
 
     // Ao voltar das telas do Android (acessibilidade, administrador, app de início), atualiza o status.
@@ -102,6 +109,7 @@ fun SettingsScreen(
         serviceActive = AccessibilityBridge.isRunning
         adminActive = DeviceLock.isActive(context)
         usageGranted = ScreenTime.hasPermission(context)
+        notificationsGranted = NotificationBridge.hasPermission(context)
         isDefault = SystemActions.isDefaultLauncher(context)
     }
 
@@ -131,6 +139,55 @@ fun SettingsScreen(
             runCatching { viewModel.importSettings(uri) }
                 .onSuccess { context.toast("Configurações importadas") }
                 .onFailure { context.toast(it.message ?: "Arquivo inválido") }
+        }
+    }
+
+    // Widget: permissão do Android → configuração do widget (se houver) → salvar.
+    val widgetHost = viewModel.widgetHost
+    var pendingWidget by remember { mutableStateOf<Pair<Int, AppWidgetProviderInfo>?>(null) }
+
+    fun configureWidget(widgetId: Int, info: AppWidgetProviderInfo) {
+        if (!widgetHost.needsConfiguration(info)) {
+            viewModel.setWidget(widgetId)
+            return
+        }
+        widgetHost.startConfiguration(context, widgetId) { ok ->
+            if (ok) viewModel.setWidget(widgetId) else widgetHost.delete(widgetId)
+        }
+    }
+
+    val bindWidgetLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val pending = pendingWidget ?: return@rememberLauncherForActivityResult
+        pendingWidget = null
+        if (result.resultCode == Activity.RESULT_OK) {
+            configureWidget(pending.first, pending.second)
+        } else {
+            widgetHost.delete(pending.first)
+            context.toast("Sem permissão para adicionar o widget")
+        }
+    }
+
+    fun addWidget(info: AppWidgetProviderInfo) {
+        val widgetId = widgetHost.allocateId()
+        if (widgetHost.bindIfAllowed(widgetId, info)) {
+            configureWidget(widgetId, info)
+            return
+        }
+        pendingWidget = widgetId to info
+        try {
+            bindWidgetLauncher.launch(widgetHost.bindPermissionIntent(widgetId, info))
+        } catch (e: ActivityNotFoundException) {
+            pendingWidget = null
+            widgetHost.delete(widgetId)
+            context.toast("Este celular não permite adicionar widgets")
+        }
+    }
+
+    val widgetLabel = remember(settings.widgetId) {
+        widgetHost.info(settings.widgetId)?.let { info ->
+            runCatching { info.loadLabel(context.packageManager) }.getOrNull()
         }
     }
 
@@ -224,6 +281,19 @@ fun SettingsScreen(
                     onClick = { showUsageExplanation = true },
                 )
             }
+            SettingRow(
+                title = "Widget",
+                value = widgetLabel ?: if (settings.widgetId >= 0) "indisponível" else "nenhum",
+                onClick = { showWidgetPicker = true },
+            )
+            if (settings.widgetId >= 0) {
+                SettingRow(
+                    title = "Remover widget",
+                    value = "remover",
+                    indent = true,
+                    onClick = { viewModel.setWidget(-1) },
+                )
+            }
             SettingSwitch(
                 title = "Mostrar dock",
                 subtitle = "4 ícones na parte de baixo",
@@ -277,6 +347,34 @@ fun SettingsScreen(
                 checked = settings.goldenIcons,
                 onCheckedChange = viewModel::setGoldenIcons,
             )
+            if (BuildConfig.HAS_NOTIFICATION_DOTS) {
+                SettingSwitch(
+                    title = "Bolinha de notificação",
+                    subtitle = when {
+                        !settings.notificationDots -> "ao lado dos apps com notificação"
+                        notificationsGranted -> "ativa"
+                        else -> "falta liberar o \"Acesso a notificações\""
+                    },
+                    checked = settings.notificationDots,
+                    onCheckedChange = { enable ->
+                        when {
+                            !enable -> viewModel.setNotificationDots(false)
+                            notificationsGranted -> viewModel.setNotificationDots(true)
+                            else -> showNotificationExplanation = true
+                        }
+                    },
+                )
+                if (settings.notificationDots && !notificationsGranted) {
+                    SettingRow(
+                        title = "Liberar acesso a notificações",
+                        value = "abrir",
+                        indent = true,
+                        onClick = { showNotificationExplanation = true },
+                    )
+                }
+            } else {
+                InfoRow("Bolinha de notificação", "só na versão completa")
+            }
             Text(
                 text = "Tom do dourado",
                 color = TextGray,
@@ -391,6 +489,40 @@ fun SettingsScreen(
                     onDismiss = { picker = null },
                 )
             }
+        }
+
+        // Lista de widgets
+        AnimatedVisibility(
+            visible = showWidgetPicker,
+            enter = fadeIn(tween(200)) + slideInVertically(tween(260)) { it / 12 },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(220)) { it / 12 },
+        ) {
+            WidgetPicker(
+                host = widgetHost,
+                onPick = { info ->
+                    showWidgetPicker = false
+                    addWidget(info)
+                },
+                onDismiss = { showWidgetPicker = false },
+            )
+        }
+
+        // Explicação antes de abrir a tela "Acesso a notificações"
+        if (showNotificationExplanation) {
+            GoldConfirmDialog(
+                title = "Bolinha de notificação",
+                message = "Para saber quais apps têm notificação, o Afrodite precisa do \"Acesso a " +
+                    "notificações\". O Android entrega as notificações ao serviço, mas o Afrodite só " +
+                    "anota de qual app elas são: não lê, não guarda e não envia o conteúdo.\n\n" +
+                    "Na próxima tela, ative \"Afrodite · bolinhas de notificação\".",
+                confirmText = "Abrir",
+                onConfirm = {
+                    showNotificationExplanation = false
+                    viewModel.setNotificationDots(true)
+                    NotificationBridge.openPermissionSettings(context)
+                },
+                onDismiss = { showNotificationExplanation = false },
+            )
         }
 
         // Explicação antes de abrir a tela "Acesso ao uso"

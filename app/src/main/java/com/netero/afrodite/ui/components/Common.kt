@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -24,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -97,6 +100,24 @@ fun <T : Any> rememberLastNonNull(value: T?): T? {
 
 private class LastValueHolder<T : Any> {
     var value: T? = null
+}
+
+// ======================================================================================
+// Bolinhas de notificação
+// ======================================================================================
+
+/** Pacotes com notificação agora (vazio se o recurso estiver desligado ou indisponível). */
+val LocalNotificationDots = compositionLocalOf<Set<String>> { emptySet() }
+
+/** Bolinha dourada pequena ao lado de um app com notificação. */
+@Composable
+fun NotificationDot(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(5.dp)
+            .clip(CircleShape)
+            .background(LocalGold.current.primary),
+    )
 }
 
 // ======================================================================================

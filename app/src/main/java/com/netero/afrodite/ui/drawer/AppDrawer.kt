@@ -63,6 +63,8 @@ import com.netero.afrodite.ui.LauncherViewModel
 import com.netero.afrodite.ui.actions.AppActionsHost
 import com.netero.afrodite.ui.components.AppIcon
 import com.netero.afrodite.ui.components.GoldSearchField
+import com.netero.afrodite.ui.components.LocalNotificationDots
+import com.netero.afrodite.ui.components.NotificationDot
 import com.netero.afrodite.ui.components.consumeTouches
 import com.netero.afrodite.ui.components.quietClickable
 import com.netero.afrodite.ui.components.rememberLastNonNull
@@ -310,6 +312,7 @@ private fun AppRow(
         Spacer(Modifier.width(18.dp))
         Text(
             text = app.label,
+            modifier = Modifier.weight(1f, fill = false),
             color = TextGray,
             style = MaterialTheme.typography.bodyLarge,
             fontSize = 17.sp,
@@ -317,6 +320,10 @@ private fun AppRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (app.packageName in LocalNotificationDots.current) {
+            Spacer(Modifier.width(10.dp))
+            NotificationDot()
+        }
     }
 }
 

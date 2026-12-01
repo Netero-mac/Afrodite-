@@ -46,8 +46,26 @@ class MainActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_MAIN) viewModel.closeOverlay()
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Widgets só recebem atualizações enquanto a tela inicial está visível.
+        viewModel.widgetHost.startListening()
+    }
+
     override fun onStop() {
         super.onStop()
+        viewModel.widgetHost.stopListening()
         viewModel.onLauncherHidden()
+    }
+
+    /**
+     * A tela de configuração de um widget devolve o resultado por aqui (é o único jeito
+     * que o Android oferece para esse caso).
+     */
+    @Deprecated("Usado só para o resultado da configuração de widgets")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        viewModel.widgetHost.onActivityResult(requestCode, resultCode)
     }
 }

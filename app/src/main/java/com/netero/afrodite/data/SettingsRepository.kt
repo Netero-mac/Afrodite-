@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -55,6 +56,8 @@ class SettingsRepository(private val context: Context) {
         launchScores = decodeMap(this[LAUNCH_SCORES]).mapNotNull { (key, value) ->
             value.toFloatOrNull()?.let { key to it }
         }.toMap(),
+        widgetId = this[WIDGET_ID] ?: -1,
+        notificationDots = this[NOTIFICATION_DOTS] ?: true,
         goldenIcons = this[GOLDEN_ICONS] ?: true,
         goldTone = GoldTone.fromName(this[GOLD_TONE]),
         swipeLeftApp = this[SWIPE_LEFT].orEmpty(),
@@ -110,6 +113,10 @@ class SettingsRepository(private val context: Context) {
             .associate { it.key to String.format(Locale.US, "%.3f", it.value) }
         prefs[LAUNCH_SCORES] = encodeMap(top)
     }
+
+    suspend fun setWidgetId(id: Int) = edit { it[WIDGET_ID] = id }
+
+    suspend fun setNotificationDots(value: Boolean) = edit { it[NOTIFICATION_DOTS] = value }
 
     suspend fun setGoldenIcons(value: Boolean) = edit { it[GOLDEN_ICONS] = value }
 
@@ -212,6 +219,8 @@ class SettingsRepository(private val context: Context) {
         val SHOW_SCREEN_TIME = booleanPreferencesKey("show_screen_time")
         val SHOW_MOST_USED = booleanPreferencesKey("show_most_used")
         val LAUNCH_SCORES = stringPreferencesKey("launch_scores")
+        val WIDGET_ID = intPreferencesKey("widget_id")
+        val NOTIFICATION_DOTS = booleanPreferencesKey("notification_dots")
         val GOLDEN_ICONS = booleanPreferencesKey("golden_icons")
         val GOLD_TONE = stringPreferencesKey("gold_tone")
         val SWIPE_LEFT = stringPreferencesKey("swipe_left_app")
@@ -221,7 +230,9 @@ class SettingsRepository(private val context: Context) {
 
         /** O que entra no backup, separado por tipo. */
         val STRING_KEYS = listOf(FAVORITES, DOCK, CUSTOM_LABELS, GOLD_TONE, SWIPE_LEFT, SWIPE_RIGHT)
-        val BOOLEAN_KEYS = listOf(USE_24H, SHOW_DOCK, SHOW_NEXT_ALARM, SHOW_BATTERY, SHOW_MOST_USED, GOLDEN_ICONS)
+        val BOOLEAN_KEYS = listOf(
+            USE_24H, SHOW_DOCK, SHOW_NEXT_ALARM, SHOW_BATTERY, SHOW_MOST_USED, NOTIFICATION_DOTS, GOLDEN_ICONS,
+        )
         val SET_KEYS = listOf(HIDDEN)
 
         fun String?.toKeyList(): List<String> =
